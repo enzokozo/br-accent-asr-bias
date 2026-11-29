@@ -51,7 +51,10 @@ br-accent-asr-bias/
 │   ├── raw/               # Dados brutos descarregados (CORAA ASR)
 │   └── interim/           # Dados filtrados e preparados em formato Parquet
 ├── notebooks/             # Notebooks de execução e análise
-│   └── 01_download_and_transform.ipynb
+│   ├── 01_coraa_download_and_transform.ipynb
+│   ├── 02_common_voice_download_and_transform.ipynb
+│   ├── 03_coraa_whisper_pilot.ipynb
+│   └── 04_coraa_experiment.ipynb
 ├── src/                   # Código fonte e módulos Python
 │   ├── __init__.py
 │   ├── download_coraa.py  # Ingestão e transferência de dados da Hugging Face
