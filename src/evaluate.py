@@ -91,20 +91,26 @@ def wer_by_group(
     return pd.DataFrame(rows).sort_values("wer", ascending=False).reset_index(drop=True)
 
 
-def evaluate_model(transcriptions_path: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
+def evaluate_model(
+    transcriptions_path: Path,
+    dataset: str = "coraa",
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Lê as transcrições de um modelo, calcula a WER e salva os resultados.
 
     Saídas em results/:
-    - wer_por_audio_{modelo}.csv
-    - wer_por_sotaque_{modelo}.csv
+    - wer_por_audio_{dataset}_{modelo}.csv
+    - wer_por_sotaque_{dataset}_{modelo}.csv
     """
     df = pd.read_parquet(transcriptions_path)
     model_name = df["model"].iloc[0]
 
     scored = score_utterances(df)
+    scored.insert(0, "dataset", dataset)
     summary = wer_by_group(scored)
+    summary.insert(0, "dataset", dataset)
+    summary.insert(1, "model", model_name)
 
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    scored.to_csv(RESULTS_DIR / f"wer_por_audio_{model_name}.csv", index=False)
-    summary.to_csv(RESULTS_DIR / f"wer_por_sotaque_{model_name}.csv", index=False)
+    scored.to_csv(RESULTS_DIR / f"wer_por_audio_{dataset}_{model_name}.csv", index=False)
+    summary.to_csv(RESULTS_DIR / f"wer_por_sotaque_{dataset}_{model_name}.csv", index=False)
     return scored, summary

@@ -28,6 +28,8 @@ TARGET_SR = 16_000  # taxa de amostragem esperada pelos modelos (16 kHz)
 # Modelos usados no trabalho: nome curto -> identificador no Hugging Face
 MODELS = {
     "whisper-small": "openai/whisper-small",
+    "whisper-large-v3-turbo": "openai/whisper-large-v3-turbo",
+    "wav2vec2-pt": "jonatasgrosman/wav2vec2-large-xlsr-53-portuguese",
 }
 
 
@@ -44,10 +46,20 @@ MAX_NEW_TOKENS_CAP = 440  # limite do próprio Whisper é 448 tokens
 
 def load_asr(model_name: str = "whisper-small"):
     """Carrega o modelo de ASR. Usa GPU se houver, senão CPU."""
-    device = 0 if torch.cuda.is_available() else -1
+    if model_name not in MODELS:
+        raise ValueError(f"Modelo inválido: {model_name!r}. Disponíveis: {list(MODELS)}")
+    use_gpu = torch.cuda.is_available()
+    device = 0 if use_gpu else -1
     model_id = MODELS[model_name]
-    asr = pipeline("automatic-speech-recognition", model=model_id, device=device)
-    return asr, "whisper" in model_id
+    is_whisper = "whisper" in model_id
+    dtype = torch.float16 if (use_gpu and is_whisper) else torch.float32
+    asr = pipeline(
+        "automatic-speech-recognition",
+        model=model_id,
+        device=device,
+        torch_dtype=dtype,
+    )
+    return asr, is_whisper
 
 
 def _whisper_kwargs(audio: np.ndarray) -> dict:
@@ -92,22 +104,24 @@ def transcribe_sample(
     model_name: str = "whisper-small",
     split: str = "test",
     save_every: int = 20,
+    dataset: str = "coraa",
 ) -> pd.DataFrame:
     """Transcreve todos os áudios da amostra com o modelo escolhido.
 
-    Saída: data/processed/transcricoes_{model_name}.parquet com as colunas
+    Saída: data/processed/transcricoes_{dataset}_{model_name}.parquet com as colunas
     originais + hypothesis, model e seconds (tempo de processamento).
     """
     PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
-    destination = PROCESSED_DIR / f"transcricoes_{model_name}.parquet"
+    destination = PROCESSED_DIR / f"transcricoes_{dataset}_{model_name}.parquet"
 
     # Retoma de onde parou, se já existir um arquivo parcial
+    sample_paths = set(sample["file_path"])
     done = pd.read_parquet(destination) if destination.exists() else pd.DataFrame()
     done_paths = set(done["file_path"]) if not done.empty else set()
     pending = sample[~sample["file_path"].isin(done_paths)]
-    print(f"{len(done_paths)} já transcritos, {len(pending)} pendentes.")
+    print(f"[{model_name}] {len(sample_paths & done_paths)}/{len(sample)} já transcritos, {len(pending)} pendentes.")
     if pending.empty:
-        return done
+        return done[done["file_path"].isin(sample_paths)].reset_index(drop=True)
 
     asr, is_whisper = load_asr(model_name)
     zip_path = RAW_DIR / f"{split}.zip"
@@ -136,10 +150,10 @@ def transcribe_sample(
             )
             results.append(record)
 
-            if i % save_every == 0 or i == len(pending):
+            if results and (i % save_every == 0 or i == len(pending)):
                 done = pd.concat([done, pd.DataFrame(results)], ignore_index=True)
                 done.to_parquet(destination, index=False)
                 results = []
-                print(f"{i}/{len(pending)} transcritos (salvo em {destination.name})")
+                print(f"[{model_name}] {i}/{len(pending)} transcritos (salvo em {destination.name})")
 
-    return done
+    return done[done["file_path"].isin(sample_paths)].reset_index(drop=True)
