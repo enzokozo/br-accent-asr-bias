@@ -1,13 +1,3 @@
-"""Transcrição automática dos áudios da amostra.
-
-Lê os áudios diretamente de dentro do .zip baixado do CORAA (sem descompactar
-tudo), passa cada um pelo modelo de ASR e salva o texto gerado na coluna
-`hypothesis`.
-
-O progresso é salvo a cada `save_every` áudios: se a execução for interrompida,
-basta rodar de novo que os áudios já transcritos são pulados.
-"""
-
 import io
 from pathlib import Path
 import time
@@ -23,29 +13,21 @@ from transformers import pipeline
 ROOT_DIR = Path(__file__).resolve().parents[1]
 RAW_DIR = ROOT_DIR / "data" / "raw" / "coraa"
 PROCESSED_DIR = ROOT_DIR / "data" / "processed"
-TARGET_SR = 16_000  # taxa de amostragem esperada pelos modelos (16 kHz)
+TARGET_SR = 16_000
 
-# Modelos usados no trabalho: nome curto -> identificador no Hugging Face
 MODELS = {
     "whisper-small": "openai/whisper-small",
     "whisper-large-v3-turbo": "openai/whisper-large-v3-turbo",
     "wav2vec2-pt": "jonatasgrosman/wav2vec2-large-xlsr-53-portuguese",
 }
 
-
-# Proteções contra alucinação do Whisper (laços como "é que é que é que..."):
-# - NO_REPEAT_NGRAM: proíbe repetir qualquer sequência de 6 tokens. Laços curtos
-#   são bloqueados, mas repetições naturais ("pode atender pode atender") passam.
-# - Limite de tokens proporcional à duração do áudio: impede que o modelo gere
-#   centenas de palavras para um áudio de 2 segundos.
 NO_REPEAT_NGRAM = 6
 TOKENS_PER_SECOND = 10
 BASE_NEW_TOKENS = 20
-MAX_NEW_TOKENS_CAP = 440  # limite do próprio Whisper é 448 tokens
+MAX_NEW_TOKENS_CAP = 440  # limite do Whisper: 448 tokens
 
 
 def load_asr(model_name: str = "whisper-small"):
-    """Carrega o modelo de ASR. Usa GPU se houver, senão CPU."""
     if model_name not in MODELS:
         raise ValueError(f"Modelo inválido: {model_name!r}. Disponíveis: {list(MODELS)}")
     use_gpu = torch.cuda.is_available()
@@ -63,13 +45,12 @@ def load_asr(model_name: str = "whisper-small"):
 
 
 def _whisper_kwargs(audio: np.ndarray) -> dict:
-    """Parâmetros de geração do Whisper para um áudio específico."""
     seconds = len(audio) / TARGET_SR
     max_tokens = int(BASE_NEW_TOKENS + TOKENS_PER_SECOND * seconds)
     return {
         "generate_kwargs": {
-            "language": "portuguese",  # força português
-            "task": "transcribe",      # transcrever, não traduzir
+            "language": "portuguese",
+            "task": "transcribe",
             "no_repeat_ngram_size": NO_REPEAT_NGRAM,
             "max_new_tokens": min(max_tokens, MAX_NEW_TOKENS_CAP),
         }
@@ -77,19 +58,16 @@ def _whisper_kwargs(audio: np.ndarray) -> dict:
 
 
 def _zip_index(zip_file: zipfile.ZipFile) -> dict[str, str]:
-    """Mapeia 'test/sp/arquivo.wav' -> caminho real dentro do zip."""
     index = {}
     for name in zip_file.namelist():
         if name.lower().endswith(".wav"):
             parts = Path(name).parts
-            # Garante a correspondência mesmo se o zip tiver uma pasta extra na raiz
             for i in range(len(parts)):
                 index.setdefault("/".join(parts[i:]), name)
     return index
 
 
 def read_audio(zip_file: zipfile.ZipFile, inner_path: str) -> np.ndarray:
-    """Lê um .wav de dentro do zip, converte para mono e 16 kHz."""
     with zip_file.open(inner_path) as file:
         audio, sr = sf.read(io.BytesIO(file.read()), dtype="float32")
     if audio.ndim > 1:
@@ -106,15 +84,9 @@ def transcribe_sample(
     save_every: int = 20,
     dataset: str = "coraa",
 ) -> pd.DataFrame:
-    """Transcreve todos os áudios da amostra com o modelo escolhido.
-
-    Saída: data/processed/transcricoes_{dataset}_{model_name}.parquet com as colunas
-    originais + hypothesis, model e seconds (tempo de processamento).
-    """
     PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
     destination = PROCESSED_DIR / f"transcricoes_{dataset}_{model_name}.parquet"
 
-    # Retoma de onde parou, se já existir um arquivo parcial
     sample_paths = set(sample["file_path"])
     done = pd.read_parquet(destination) if destination.exists() else pd.DataFrame()
     done_paths = set(done["file_path"]) if not done.empty else set()

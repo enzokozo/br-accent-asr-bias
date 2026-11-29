@@ -1,10 +1,3 @@
-"""Amostragem estratificada por sotaque.
-
-Sorteia o mesmo número de áudios para cada sotaque, a partir do parquet
-preparado na camada interim. A semente é fixa, para que todos do grupo e todos
-os modelos usem exatamente os mesmos áudios.
-"""
-
 from datetime import datetime
 import json
 from pathlib import Path
@@ -20,10 +13,6 @@ def stratified_sample(
     n_per_accent: int = 50,
     random_state: int = RANDOM_STATE,
 ) -> pd.DataFrame:
-    """Sorteia n_per_accent áudios de cada sotaque e salva o resultado.
-
-    Saída: data/interim/coraa/coraa_{split}_sample_{n_per_accent}.parquet
-    """
     source = INTERIM_DIR / f"coraa_{split}_prepared.parquet"
     df = pd.read_parquet(source)
 

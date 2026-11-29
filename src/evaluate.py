@@ -1,13 +1,3 @@
-"""Cálculo da taxa de erro de palavra (WER) por áudio e por sotaque.
-
-WER = (substituições + remoções + inserções) / número de palavras da referência
-
-A WER de cada sotaque é calculada somando os erros de todos os áudios e
-dividindo pelo total de palavras (WER de corpus), em vez de tirar a média das
-WERs individuais, para que frases muito curtas não distorçam o resultado.
-O intervalo de confiança de 95% é obtido por bootstrap.
-"""
-
 from pathlib import Path
 
 import jiwer
@@ -20,12 +10,6 @@ RESULTS_DIR = Path(__file__).resolve().parents[1] / "results"
 
 
 def score_utterances(df: pd.DataFrame) -> pd.DataFrame:
-    """Normaliza os textos e conta os erros de cada áudio.
-
-    Espera as colunas `text` (referência) e `hypothesis` (saída do modelo).
-    Adiciona: ref_norm, hyp_norm, n_ref, substitutions, deletions,
-    insertions, errors e wer.
-    """
     df = df.copy()
     df["ref_norm"] = df["text"].apply(normalize)
     df["hyp_norm"] = df["hypothesis"].apply(normalize)
@@ -34,7 +18,6 @@ def score_utterances(df: pd.DataFrame) -> pd.DataFrame:
     for ref, hyp in zip(df["ref_norm"], df["hyp_norm"]):
         n_ref = len(ref.split())
         if not hyp:
-            # Modelo não escreveu nada: todas as palavras contam como removidas
             counts.append((n_ref, 0, n_ref, 0))
             continue
         out = jiwer.process_words(ref, hyp)
@@ -43,8 +26,6 @@ def score_utterances(df: pd.DataFrame) -> pd.DataFrame:
     df[["n_ref", "substitutions", "deletions", "insertions"]] = counts
     df["errors"] = df["substitutions"] + df["deletions"] + df["insertions"]
     df["wer"] = df["errors"] / df["n_ref"]
-    # Alucinação: o modelo inventou mais palavras do que existem na referência
-    # (ex.: laços "é que é que é que..." ou "até o próximo vídeo")
     df["alucinacao"] = df["insertions"] > df["n_ref"]
     return df
 
@@ -62,11 +43,6 @@ def wer_by_group(
     n_boot: int = 1000,
     seed: int = 42,
 ) -> pd.DataFrame:
-    """Agrega a WER por grupo (sotaque), com intervalo de confiança de 95%.
-
-    Também informa quantos áudios tiveram alucinação e a WER calculada sem
-    eles (`wer_sem_alucinacao`), para mostrar o quanto esses casos pesam.
-    """
     rows = []
     for group, g in scored.groupby(group_col):
         errors = g["errors"].to_numpy()
@@ -95,12 +71,6 @@ def evaluate_model(
     transcriptions_path: Path,
     dataset: str = "coraa",
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Lê as transcrições de um modelo, calcula a WER e salva os resultados.
-
-    Saídas em results/:
-    - wer_por_audio_{dataset}_{modelo}.csv
-    - wer_por_sotaque_{dataset}_{modelo}.csv
-    """
     df = pd.read_parquet(transcriptions_path)
     model_name = df["model"].iloc[0]
 
