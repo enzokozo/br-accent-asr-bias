@@ -77,12 +77,18 @@ def read_audio(zip_file: zipfile.ZipFile, inner_path: str) -> np.ndarray:
     return audio
 
 
+def read_audio_file(audio_path: Path) -> np.ndarray:
+    audio, _ = librosa.load(audio_path, sr=TARGET_SR, mono=True)
+    return audio.astype(np.float32)
+
+
 def transcribe_sample(
     sample: pd.DataFrame,
     model_name: str = "whisper-small",
     split: str = "test",
     save_every: int = 20,
     dataset: str = "coraa",
+    clips_dir: Path | None = None,
 ) -> pd.DataFrame:
     PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
     destination = PROCESSED_DIR / f"transcricoes_{dataset}_{model_name}.parquet"
@@ -96,19 +102,16 @@ def transcribe_sample(
         return done[done["file_path"].isin(sample_paths)].reset_index(drop=True)
 
     asr, is_whisper = load_asr(model_name)
-    zip_path = RAW_DIR / f"{split}.zip"
     results = []
 
-    with zipfile.ZipFile(zip_path) as zip_file:
-        index = _zip_index(zip_file)
-
+    def _run_loop(audio_loader):
+        nonlocal done, results
         for i, row in enumerate(pending.itertuples(index=False), start=1):
-            inner_path = index.get(row.file_path)
-            if inner_path is None:
-                print(f"Áudio não encontrado no zip: {row.file_path}")
+            audio = audio_loader(row.file_path)
+            if audio is None:
+                print(f"Áudio não encontrado: {row.file_path}")
                 continue
 
-            audio = read_audio(zip_file, inner_path)
             start = time.perf_counter()
             kwargs = _whisper_kwargs(audio) if is_whisper else {}
             output = asr({"raw": audio, "sampling_rate": TARGET_SR}, **kwargs)
@@ -127,5 +130,19 @@ def transcribe_sample(
                 done.to_parquet(destination, index=False)
                 results = []
                 print(f"[{model_name}] {i}/{len(pending)} transcritos (salvo em {destination.name})")
+
+    if clips_dir is not None:
+        def _load_clip(file_path: str):
+            path = clips_dir / Path(file_path).name
+            return read_audio_file(path) if path.exists() else None
+        _run_loop(_load_clip)
+    else:
+        zip_path = RAW_DIR / f"{split}.zip"
+        with zipfile.ZipFile(zip_path) as zip_file:
+            index = _zip_index(zip_file)
+            def _load_zip(file_path: str):
+                inner = index.get(file_path)
+                return read_audio(zip_file, inner) if inner else None
+            _run_loop(_load_zip)
 
     return done[done["file_path"].isin(sample_paths)].reset_index(drop=True)
