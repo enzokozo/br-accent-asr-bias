@@ -86,21 +86,21 @@ br-accent-asr-bias/
 
 ## Resultados
 
-Valores do notebook 05 (WER de corpus):
+Valores do notebook 05 (WER de corpus). No Common Voice, 41 dos 500 áudios foram descartados por terem menos de 4 palavras.
 
 | Base | Modelo | WER geral | Melhor grupo | Pior grupo | Pior / melhor |
 |---|---|---|---|---|---|
 | CORAA | wav2vec2-pt | 58,3% | Recife (52,6%) | São Paulo (int.) (66,6%) | 1,27× |
 | CORAA | whisper-small | 38,6% | Minas Gerais (30,0%) | São Paulo (int.) (55,9%) | 1,86× |
 | CORAA | whisper-large-v3-turbo | 24,2% | São Paulo (cap.) (18,0%) | São Paulo (int.) (34,3%) | 1,90× |
-| Common Voice | wav2vec2-pt | 25,7% | Sudeste (15,6%) | Norte (44,5%) | 2,84× |
-| Common Voice | whisper-small | 16,8% | Centro-Oeste (6,7%) | Norte (28,8%) | 4,29× |
-| Common Voice | whisper-large-v3-turbo | 7,8% | Sudeste (3,5%) | Norte (15,3%) | 4,39× |
+| Common Voice | wav2vec2-pt | 25,1% | Sudeste (14,2%) | Norte (43,8%) | 3,09× |
+| Common Voice | whisper-small | 16,5% | Centro-Oeste (6,7%) | Norte (28,1%) | 4,20× |
+| Common Voice | whisper-large-v3-turbo | 7,6% | Sudeste (3,2%) | Norte (14,9%) | 4,66× |
 
 ### Leitura
 
 - **Modelos maiores erram menos, mas a desigualdade não diminui.** Do `wav2vec2-pt` ao `whisper-large-v3-turbo`, a WER geral cai para menos da metade nas duas bases, enquanto a razão entre o pior e o melhor grupo se mantém ou aumenta.
-- **Fala espontânea é muito mais difícil que fala lida.** O mesmo modelo erra de 2 a 3 vezes mais no CORAA do que no Common Voice.
+- **Fala espontânea é muito mais difícil que fala lida.** O mesmo modelo erra de 2,3 a 3,2 vezes mais no CORAA do que no Common Voice.
 - **No Common Voice, o Norte foi o pior grupo nos três modelos**, e Sudeste e Centro-Oeste ficaram entre os melhores.
 - **No CORAA, o interior de São Paulo foi o pior grupo nos três modelos.** Isso não contradiz o Common Voice, por três motivos:
   1. Cada sotaque do CORAA vem de um acervo diferente (ALIP para o interior de SP, SP2010 para a capital, C-ORAL-BRASIL I para Minas Gerais e NURC-Recife para Recife), com épocas, condições de gravação e tipos de entrevista próprios. Parte da diferença pode vir do acervo, e não do sotaque.
@@ -112,5 +112,5 @@ Valores do notebook 05 (WER de corpus):
 
 - **Poucos falantes no Norte e no Centro-Oeste (Common Voice).** Depois dos filtros, só havia 127 áudios do Norte e 119 do Centro-Oeste, e 100 de cada entraram na amostra. No arquivo de mapeamento, um único rótulo de sotaque ("Região Norte - Pará") responde por 62 dos áudios validados do Norte, e outro ("Mato Grosso") por 70 do Centro-Oeste, o que indica poucas pessoas por trás desses grupos. Enquanto o `client_id` não for acrescentado à amostra (`attach_speaker_ids()`, notebook 02 ou 04), o intervalo de confiança reamostra áudios e subestima a incerteza nessas regiões.
 - **Sotaque e acervo se confundem no CORAA**, e os metadados do CORAA não identificam o falante, então lá o bootstrap é sempre por áudio.
-- **Amostra do Common Voice preparada com 3+ palavras.** `cv_prepared.parquet` e `cv_sample_100.parquet` foram gerados antes da regra de 4 palavras. Para não refazer as transcrições, as frases de 3 palavras são descartadas na avaliação (`src/evaluate.py`), e cada região fica com um pouco menos de 100 áudios.
+- **Amostra do Common Voice preparada com 3+ palavras.** `cv_prepared.parquet` e `cv_sample_100.parquet` foram gerados antes da regra de 4 palavras. Para não refazer as transcrições, as frases de 3 palavras são descartadas na avaliação (`src/evaluate.py`): saem 41 dos 500 áudios, e cada região fica com um pouco menos de 100.
 - **Amostras de tamanhos diferentes:** 200 áudios por grupo no CORAA e 100 no Common Voice, limitado pelo tamanho dos menores grupos regionais.
