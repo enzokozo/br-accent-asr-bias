@@ -7,6 +7,7 @@ import pandas as pd
 from src.normalize_text import normalize
 
 MIN_WORDS = 4  # mesma regra de transform_coraa e transform_common_voice
+SPEAKER_COL = "client_id"
 
 
 def score_utterances(df: pd.DataFrame) -> pd.DataFrame:
@@ -30,11 +31,38 @@ def score_utterances(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def _bootstrap_ci(errors: np.ndarray, n_ref: np.ndarray, n_boot: int, seed: int):
+def _has_speakers(df: pd.DataFrame) -> bool:
+    return SPEAKER_COL in df.columns and df[SPEAKER_COL].notna().all()
+
+
+def _bootstrap_ci(
+    errors: np.ndarray,
+    n_ref: np.ndarray,
+    n_boot: int,
+    seed: int,
+    clusters: np.ndarray | None = None,
+):
+    if clusters is not None:
+        # Reamostra falantes inteiros: áudios do mesmo falante não são independentes
+        ids, inverse = np.unique(clusters, return_inverse=True)
+        errors = np.bincount(inverse, weights=errors, minlength=len(ids))
+        n_ref = np.bincount(inverse, weights=n_ref, minlength=len(ids))
     rng = np.random.default_rng(seed)
     idx = rng.integers(0, len(errors), size=(n_boot, len(errors)))
     wers = errors[idx].sum(axis=1) / n_ref[idx].sum(axis=1)
     return np.percentile(wers, 2.5), np.percentile(wers, 97.5)
+
+
+def cap_per_speaker(
+    scored: pd.DataFrame,
+    max_per_speaker: int = 10,
+    seed: int = 42,
+) -> pd.DataFrame:
+    if not _has_speakers(scored):
+        raise ValueError(f"A coluna {SPEAKER_COL!r} é necessária para limitar áudios por falante")
+    shuffled = scored.sample(frac=1, random_state=seed)
+    capped = shuffled.groupby(SPEAKER_COL).head(max_per_speaker)
+    return capped.sort_index().reset_index(drop=True)
 
 
 def wer_by_group(
@@ -43,16 +71,20 @@ def wer_by_group(
     n_boot: int = 1000,
     seed: int = 42,
 ) -> pd.DataFrame:
+    by_speaker = _has_speakers(scored)
     rows = []
     for group, g in scored.groupby(group_col):
         errors = g["errors"].to_numpy()
         n_ref = g["n_ref"].to_numpy()
-        low, high = _bootstrap_ci(errors, n_ref, n_boot, seed)
+        clusters = g[SPEAKER_COL].to_numpy() if by_speaker else None
+        low, high = _bootstrap_ci(errors, n_ref, n_boot, seed, clusters)
         sem = g[~g["alucinacao"]]
         rows.append(
             {
                 group_col: group,
                 "n_audios": len(g),
+                "n_falantes": g[SPEAKER_COL].nunique() if by_speaker else np.nan,
+                "bootstrap": "falante" if by_speaker else "áudio",
                 "n_palavras": int(n_ref.sum()),
                 "wer": errors.sum() / n_ref.sum(),
                 "ic95_inf": low,
@@ -76,9 +108,15 @@ def evaluate_model(
     transcriptions_path: Path,
     dataset: str = "coraa",
     min_words: int = MIN_WORDS,
+    speakers_path: Path | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     df = pd.read_parquet(transcriptions_path)
     model_name = df["model"].iloc[0]
+
+    if speakers_path is not None and Path(speakers_path).exists() and SPEAKER_COL not in df.columns:
+        speakers = pd.read_parquet(speakers_path)
+        if SPEAKER_COL in speakers.columns:
+            df = df.merge(speakers[["file_path", SPEAKER_COL]], on="file_path", how="left")
 
     kept = filter_min_words(df, min_words)
     if len(kept) < len(df):
