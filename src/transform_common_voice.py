@@ -56,7 +56,7 @@ def load_accent_mapping() -> dict[str, str]:
 
 def clean_common_voice(df: pd.DataFrame) -> pd.DataFrame:
     mapping = load_accent_mapping()
-    df_clean = df[["path", "accents", "sentence"]].copy()
+    df_clean = df[["client_id", "path", "accents", "sentence"]].copy()
     df_clean = df_clean.dropna(subset=["path", "accents", "sentence"])
 
     df_clean["accent"] = df_clean["accents"].map(mapping)
@@ -66,7 +66,7 @@ def clean_common_voice(df: pd.DataFrame) -> pd.DataFrame:
     df_clean["text"] = df_clean["sentence"].astype(str).str.strip()
     df_clean = df_clean[df_clean["text"].apply(lambda t: len(t.split()) >= MIN_WORDS)]
 
-    return df_clean[["file_path", "accent", "text"]].reset_index(drop=True)
+    return df_clean[["file_path", "accent", "text", "client_id"]].reset_index(drop=True)
 
 
 def transform_common_voice(tar_path: Path | None = None) -> Path:
@@ -88,7 +88,7 @@ def transform_common_voice(tar_path: Path | None = None) -> Path:
             "decisions": [
                 "Mapeamento explícito dos sotaques para as 5 regiões do Brasil (sotaques_mapeamento.csv)",
                 f"Filtragem de frases com pelo menos {MIN_WORDS} palavras",
-                "Padronização de colunas: file_path, accent, text",
+                "Padronização de colunas: file_path, accent, text, client_id",
             ],
             "transformed_at": datetime.now().isoformat(),
         }
@@ -155,6 +155,67 @@ def extract_sample_clips(sample: pd.DataFrame, tar_path: Path | None = None) -> 
                     break
     print(f"{extracted} áudios extraídos em {CLIPS_DIR} ({len(missing)} não encontrados).")
     return CLIPS_DIR
+
+
+def attach_speaker_ids(
+    sample_path: Path | None = None,
+    tar_path: Path | None = None,
+) -> pd.DataFrame:
+    sample_path = sample_path or INTERIM_DIR / "cv_sample_100.parquet"
+    sample = pd.read_parquet(sample_path)
+    if "client_id" in sample.columns:
+        return sample
+
+    validated = pd.read_csv(
+        ensure_validated_tsv(tar_path),
+        sep="\t",
+        usecols=["client_id", "path"],
+        low_memory=False,
+    )
+    validated["path"] = validated["path"].astype(str).str.strip()
+    validated = validated.drop_duplicates("path")
+
+    merged = sample.merge(validated, left_on="file_path", right_on="path", how="left")
+    merged = merged.drop(columns="path")
+    missing = int(merged["client_id"].isna().sum())
+    if missing:
+        raise ValueError(f"{missing} áudios da amostra não encontrados no validated.tsv")
+
+    merged.to_parquet(sample_path, index=False)
+    _register_provenance(
+        {
+            "source_file": "validated.tsv",
+            "target_file": sample_path.name,
+            "rows": len(merged),
+            "speakers": merged.groupby("accent")["client_id"].nunique().to_dict(),
+            "decisions": [
+                "Inclusão do client_id (falante) na amostra existente, cruzando pelo nome do arquivo",
+                "Amostra não foi sorteada de novo: as transcrições já feitas continuam válidas",
+            ],
+            "transformed_at": datetime.now().isoformat(),
+        }
+    )
+    return merged
+
+
+def speakers_per_group(
+    df: pd.DataFrame,
+    group_col: str = "accent",
+    speaker_col: str = "client_id",
+) -> pd.DataFrame:
+    rows = []
+    for group, g in df.groupby(group_col):
+        counts = g[speaker_col].value_counts()
+        rows.append(
+            {
+                group_col: group,
+                "n_audios": len(g),
+                "n_falantes": int(counts.size),
+                "audios_maior_falante": int(counts.iloc[0]),
+                "pct_maior_falante": counts.iloc[0] / len(g),
+            }
+        )
+    return pd.DataFrame(rows).sort_values("n_falantes").reset_index(drop=True)
 
 
 def _register_provenance(data: dict) -> None:
