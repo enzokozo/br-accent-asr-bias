@@ -15,4 +15,6 @@ Thumbs.db
 
 .env
 
-results
+# Pacote do Common Voice (pode ficar na raiz do projeto) e extração antiga do notebook 02
+/*.tar.gz
+notebooks/data/

@@ -10,7 +10,7 @@ RANDOM_STATE = 42
 
 def stratified_sample(
     split: str = "test",
-    n_per_accent: int = 50,
+    n_per_accent: int = 200,
     random_state: int = RANDOM_STATE,
 ) -> pd.DataFrame:
     source = INTERIM_DIR / f"coraa_{split}_prepared.parquet"
