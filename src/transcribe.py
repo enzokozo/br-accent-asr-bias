@@ -82,6 +82,12 @@ def read_audio_file(audio_path: Path) -> np.ndarray:
     return audio.astype(np.float32)
 
 
+def _save(done: pd.DataFrame, results: list[dict], destination: Path) -> pd.DataFrame:
+    done = pd.concat([done, pd.DataFrame(results)], ignore_index=True)
+    done.to_parquet(destination, index=False)
+    return done
+
+
 def transcribe_sample(
     sample: pd.DataFrame,
     model_name: str = "whisper-small",
@@ -125,9 +131,8 @@ def transcribe_sample(
             )
             results.append(record)
 
-            if results and (i % save_every == 0 or i == len(pending)):
-                done = pd.concat([done, pd.DataFrame(results)], ignore_index=True)
-                done.to_parquet(destination, index=False)
+            if len(results) == save_every:
+                done = _save(done, results, destination)
                 results = []
                 print(f"[{model_name}] {i}/{len(pending)} transcritos (salvo em {destination.name})")
 
@@ -144,5 +149,9 @@ def transcribe_sample(
                 inner = index.get(file_path)
                 return read_audio(zip_file, inner) if inner else None
             _run_loop(_load_zip)
+
+    if results:
+        done = _save(done, results, destination)
+        print(f"[{model_name}] concluído ({len(done)} transcrições em {destination.name})")
 
     return done[done["file_path"].isin(sample_paths)].reset_index(drop=True)
