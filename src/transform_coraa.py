@@ -7,6 +7,7 @@ RAW_DIR = Path(__file__).resolve().parents[1] / "data" / "raw" / "coraa"
 INTERIM_DIR = Path(__file__).resolve().parents[1] / "data" / "interim" / "coraa"
 SPLITS = ("dev", "test")
 TARGET_COLUMNS = ["file_path", "variety", "accent", "text"]
+MIN_WORDS = 4
 
 
 def load_raw_data(split: str) -> Path:
@@ -25,7 +26,7 @@ def clean_coraa_dataframe(df: pd.DataFrame) -> pd.DataFrame:
     df_clean = df_clean.replace(r"^\s*$", pd.NA, regex=True).dropna(subset=TARGET_COLUMNS)
     df_clean = df_clean[df_clean["variety"] == "pt_br"]
     df_clean = df_clean[df_clean["accent"] != "Misc."]
-    df_clean = df_clean[df_clean["text"].apply(lambda text: len(text.split()) > 3)]
+    df_clean = df_clean[df_clean["text"].apply(lambda text: len(text.split()) >= MIN_WORDS)]
     return df_clean
 
 
@@ -52,7 +53,7 @@ def register_provenance(
             "Seleção das colunas: file_path, variety, accent, text",
             "Remoção de espaços em branco (strip) e valores nulos",
             "Remoção dos registros com sotaque 'Misc.'",
-            "Filtragem da coluna text para frases com mais de 3 palavras (split)",
+            f"Filtragem da coluna text para frases com pelo menos {MIN_WORDS} palavras (split)",
             "Exportação para formato Parquet",
         ],
         "transformed_at": datetime.now().isoformat(),

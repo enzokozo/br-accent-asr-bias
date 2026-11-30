@@ -12,7 +12,7 @@ CLIPS_DIR = RAW_DIR / "clips"
 INTERIM_DIR = ROOT_DIR / "data" / "interim" / "common_voice"
 MAPPING_PATH = ROOT_DIR / "data" / "reference" / "sotaques_mapeamento.csv"
 
-MIN_WORDS = 3
+MIN_WORDS = 4
 RANDOM_STATE = 42
 
 

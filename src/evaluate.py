@@ -6,6 +6,8 @@ import pandas as pd
 
 from src.normalize_text import normalize
 
+MIN_WORDS = 4  # mesma regra de transform_coraa e transform_common_voice
+
 
 def score_utterances(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
@@ -65,12 +67,23 @@ def wer_by_group(
     return pd.DataFrame(rows).sort_values("wer", ascending=False).reset_index(drop=True)
 
 
+def filter_min_words(df: pd.DataFrame, min_words: int = MIN_WORDS) -> pd.DataFrame:
+    n_words = df["text"].astype(str).str.split().str.len()
+    return df[n_words >= min_words].reset_index(drop=True)
+
+
 def evaluate_model(
     transcriptions_path: Path,
     dataset: str = "coraa",
+    min_words: int = MIN_WORDS,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     df = pd.read_parquet(transcriptions_path)
     model_name = df["model"].iloc[0]
+
+    kept = filter_min_words(df, min_words)
+    if len(kept) < len(df):
+        print(f"[{dataset} · {model_name}] {len(df) - len(kept)} áudios com menos de {min_words} palavras descartados")
+    df = kept
 
     scored = score_utterances(df)
     scored.insert(0, "dataset", dataset)
