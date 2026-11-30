@@ -40,7 +40,7 @@ def ensure_validated_tsv(tar_path: Path | None = None) -> Path:
     RAW_DIR.mkdir(parents=True, exist_ok=True)
     with tarfile.open(tar_path, "r:gz") as tar:
         for member in tar:
-            if member.isfile() and member.name.endswith("validated.tsv"):
+            if member.isfile() and Path(member.name).name == "validated.tsv":
                 with tar.extractfile(member) as src, target.open("wb") as dst:
                     shutil.copyfileobj(src, dst)
                 return target
