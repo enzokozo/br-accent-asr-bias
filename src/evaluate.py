@@ -6,8 +6,6 @@ import pandas as pd
 
 from src.normalize_text import normalize
 
-RESULTS_DIR = Path(__file__).resolve().parents[1] / "results"
-
 
 def score_utterances(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
@@ -80,7 +78,4 @@ def evaluate_model(
     summary.insert(0, "dataset", dataset)
     summary.insert(1, "model", model_name)
 
-    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    scored.to_csv(RESULTS_DIR / f"wer_por_audio_{dataset}_{model_name}.csv", index=False)
-    summary.to_csv(RESULTS_DIR / f"wer_por_sotaque_{dataset}_{model_name}.csv", index=False)
     return scored, summary
