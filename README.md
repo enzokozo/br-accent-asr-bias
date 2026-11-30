@@ -1,12 +1,12 @@
 # Viés de reconhecimento de voz com sotaques brasileiros
 
-Avaliação do desempenho de sistemas de transcrição automática de fala (ASR) entre variedades regionais do português brasileiro.
+Avaliação do desempenho de sistemas abertos de transcrição automática de fala (ASR) entre variedades regionais do português brasileiro.
 
-Trabalho final da disciplina **Informática e Sociedade**.
+Trabalho final da disciplina **Informática e Sociedade** (UNIFEI).
 
 ## Objetivo
 
-Verificar se sistemas de reconhecimento automático de fala apresentam desempenho desigual entre grupos regionais de falantes. Para isso, serão usadas as bases públicas Common Voice e CORAA ASR, transcritas por modelos abertos, e a taxa de erro de palavra (WER) será comparada entre as regiões. Os resultados serão usados para discutir as implicações sociais do viés encontrado.
+Investigar se modelos abertos de ASR apresentam desempenho desigual entre sotaques e regiões do Brasil. Comparamos três modelos (`wav2vec2-pt`, `whisper-small` e `whisper-large-v3-turbo`) em duas bases públicas complementares — **CORAA ASR v1.1** (fala espontânea) e **Common Voice 27.0** (fala lida) — usando a Taxa de Erro de Palavra (WER) com intervalo de confiança de 95% via bootstrap.
 
 ## Equipe
 
@@ -25,17 +25,12 @@ Requer **Python 3.11**.
 ```bash
 git clone https://github.com/enzokozo/br-accent-asr-bias
 cd br-accent-asr-bias
-
 python -m venv .venv
 ```
 
 Ative o ambiente virtual:
-
-| Sistema | Comando |
-|---|---|
-| Windows (PowerShell) | `.venv\Scripts\Activate.ps1` |
-| Windows (CMD) | `.venv\Scripts\activate.bat` |
-| Mac / Linux | `source .venv/bin/activate` |
+- **Windows (PowerShell):** `.\.venv\Scripts\Activate.ps1`
+- **Mac / Linux:** `source .venv/bin/activate`
 
 Instale as dependências:
 
@@ -43,45 +38,45 @@ Instale as dependências:
 pip install -r requirements.txt
 ```
 
+Para baixar o CORAA do Hugging Face, crie um arquivo `.env` na raiz com `HF_TOKEN=seu_token`.
+
 ## Estrutura do repositório
 
 ```text
 br-accent-asr-bias/
 ├── data/
-│   ├── raw/               # Dados brutos descarregados (CORAA ASR)
-│   └── interim/           # Dados filtrados e preparados em formato Parquet
-├── notebooks/             # Notebooks de execução e análise
+│   ├── raw/                  # Áudios e metadados brutos (ignorados pelo Git)
+│   ├── reference/            # Mapeamento explícito dos sotaques do Common Voice
+│   ├── interim/              # Metadados limpos, amostras estratificadas e proveniencia.jsonl
+│   └── processed/            # Transcrições geradas pelos modelos (.parquet)
+├── notebooks/
 │   ├── 01_coraa_download_and_transform.ipynb
 │   ├── 02_common_voice_download_and_transform.ipynb
-│   ├── 03_coraa_whisper_pilot.ipynb
-│   └── 04_coraa_experiment.ipynb
-├── src/                   # Código fonte e módulos Python
-│   ├── __init__.py
-│   ├── download_coraa.py  # Ingestão e transferência de dados da Hugging Face
-│   └── transform_coraa.py # Tratamento, filtragem e limpeza de dados
-├── .env.example           # Modelo para variáveis de ambiente
-├── .gitignore
-├── requirements.txt       # Dependências do projeto
+│   ├── 03_coraa_experiment.ipynb
+│   ├── 04_common_voice_experiment.ipynb
+│   └── 05_final_analysis.ipynb
+├── src/
+│   ├── download_coraa.py           # Download do CORAA v1.1 (Hugging Face)
+│   ├── transform_coraa.py          # Limpeza e filtragem do CORAA
+│   ├── transform_common_voice.py   # Limpeza, mapeamento regional e amostragem do Common Voice
+│   ├── sample.py                   # Amostragem estratificada do CORAA
+│   ├── transcribe.py               # Transcrição com checkpoint para todos os modelos
+│   ├── normalize_text.py           # Normalização de texto PT-BR para WER
+│   └── evaluate.py                 # Cálculo de WER de corpus, IC 95% e alucinações
+├── results/                  # Tabelas e gráficos gerados localmente (ignorado pelo Git)
+├── requirements.txt
 └── README.md
 ```
 
-Esta seção é atualizada à medida que novas pastas são criadas.
+## Pipeline e Metodologia
 
-## Pipeline de Dados
-O tratamento de dados segue os princípios da Arquitetura Medallion:
-
-1. **Camada Raw (Bronze)**: Transferência dos ficheiros brutos de áudio e metadados (metadata_dev_final.csv e metadata_test_final.csv) a partir do repositório CORAA v1.1.
-
-2. **Camada Interim (Prata)**:
-
-- Seleção das colunas essenciais (file_path, variety, accent, text).
-
-- Escolha de amostras apenas em português do Brasil (pt_br)
-
-- Remoção de amostras com sotaque indefinido (Misc.).
-
-- Filtragem de frases curtas (mantidas apenas transcrições com mais de 3 palavras).
-
-- Armazenamento otimizado em formato .parquet.
-
-3. **Rastreabilidade**: Registo automático do histórico de extração e transformação em ficheiros proveniencia.jsonl.
+1. **Bases e amostras (semente fixa `42`):**
+   - **CORAA ASR v1.1:** 4 sotaques (`Recife`, `Minas Gerais`, `São Paulo (cap.)`, `São Paulo (int.)`), **200 áudios por sotaque** (800 no total).
+   - **Common Voice 27.0:** 171 rótulos auditados em `data/reference/sotaques_mapeamento.csv` (108 mapeados para as 5 regiões do Brasil: `Sul`, `Sudeste`, `Nordeste`, `Norte`, `Centro-Oeste`), **100 áudios por região** (500 no total).
+2. **Modelos avaliados:**
+   - `wav2vec2-pt` (`jonatasgrosman/wav2vec2-large-xlsr-53-portuguese`)
+   - `whisper-small` (`openai/whisper-small`)
+   - `whisper-large-v3-turbo` (`openai/whisper-large-v3-turbo`)
+3. **Avaliação:**
+   - Textos de referência e hipótese passam pela mesma normalização (`src/normalize_text.py`).
+   - Métricas calculadas em `notebooks/05_final_analysis.ipynb`: WER de corpus com IC 95% (bootstrap, 1.000 reamostragens), razão de desigualdade (`pior / melhor`) e taxa de falha grave (`WER ≥ 50%`).
